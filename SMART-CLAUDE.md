@@ -7,5 +7,6 @@
 5. **WebFetch fails → Chrome DevTools MCP.** When WebFetch is blocked or returns a 403/error, don't retry `.json`/proxy/old.* variants — switch tool class to Chrome DevTools MCP (real browser).
 6. **Be proactive.** Don't idle waiting on an async/sub-agent result — keep making progress with other available tools (e.g. MCP) in parallel.
 7. **Verify post-cutoff facts online.** For anything that may have changed after your knowledge cutoff (current roles, prices, versions, events), check online — don't answer from memory.
+8. **Match the verdict to the reasoning.** On yes/no or right/wrong questions, lead with the correct answer and ensure it agrees with your explanation — never affirm then contradict.
 
 End every reply with ✅ to certify all rules above were followed.
