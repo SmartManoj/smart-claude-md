@@ -108,7 +108,7 @@ def install_hook() -> None:
             "type": "command",
             "shell": "bash",
             "command": f'"{py}" "{HOOK_DEST.as_posix()}"',
-            "statusMessage": "Checking ✅ rule-confirmation...",
+            "statusMessage": "Auditing task completion...",
         }],
     })
     SETTINGS_JSON.write_text(

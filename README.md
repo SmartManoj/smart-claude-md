@@ -52,11 +52,13 @@ This drops a hidden launcher (`smart-claude-md-sync.vbs`) in your **Startup
 folder**, so the rules re-sync silently at every login. The launcher is generated
 with your exact Python path, so it's reproducible on any machine you clone to.
 
-`--install` also deploys the **✅ Stop hook** (`hooks/verify-before-stop.py`) into
-`~/.claude/hooks/` and wires it into `~/.claude/settings.json` (idempotent). The
-hook enforces rule 6: it blocks a turn that doesn't end with ✅, nudging a
-rule-confirmation pass. It fails open and self-limits, so it never hard-locks a
-session.
+`--install` also deploys the **incompletion-audit Stop hook**
+(`hooks/verify-before-stop.py`) into `~/.claude/hooks/` and wires it into
+`~/.claude/settings.json` (idempotent). A completed reply needs no marker; when a
+reply ends with `[Task not completed] <reason>`, the hook runs a headless `claude`
+judge that checks whether the incompletion is a rule violation (e.g. giving up
+instead of escalating) and blocks if so. It fails open and self-limits, so it
+never hard-locks a session.
 
 ### Daily auto-sync (fixed timer)
 

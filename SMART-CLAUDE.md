@@ -9,4 +9,4 @@
 7. **Verify post-cutoff facts online.** For anything that may have changed after your knowledge cutoff (current roles, prices, versions, events), check online — don't answer from memory.
 8. **Match the verdict to the reasoning.** On yes/no or right/wrong questions, lead with the correct answer and ensure it agrees with your explanation — never affirm then contradict.
 
-End every reply with ✅ to certify all rules above were followed.
+If a task can't be completed, end the reply with `[Task not completed] <reason>` — the reason is auto-audited for rule violations (e.g. giving up instead of escalating). A completed reply needs no marker.

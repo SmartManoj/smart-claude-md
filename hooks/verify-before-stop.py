@@ -1,21 +1,29 @@
 #!/usr/bin/env python3
-"""Stop hook: require a green-tick (✅) rule-confirmation at the end of the reply.
+"""Stop hook: audit declared incompletions.
 
-The model self-certifies by ending its reply with ✅ ("I followed all rules").
-This hook checks for that tick in the final assistant message:
-  - tick present -> allow the stop (passes on the FIRST stop; no wasted loop).
-  - tick missing -> block once, naming the rules, asking to re-affirm and add ✅.
-  - tick still missing after one nag (stop_hook_active) -> allow with a warning,
-    so a stubborn turn never hard-locks the session.
-  - message unreadable -> fail OPEN (allow) with a warning; never lock up.
+A reply that does NOT finish its task must end with:
+  [Task not completed] <why>
+A completed reply needs no marker. This hook fires the audit only when the marker
+is present; otherwise it passes untouched.
 
-The final message is read from stdin's `last_assistant_message` when present,
-falling back to parsing the transcript JSONL for older Claude Code versions.
+Logic:
+  - [Task not completed] present -> a headless `claude` judge decides whether the
+    incompletion stems from a rule violation (gave up instead of escalating —
+    rules 2/5/6). VIOLATION -> block with the flag; OK -> allow.
+  - marker absent               -> allow (task completed; nothing to audit).
+  - already audited once (stop_hook_active) / message unreadable / judge
+    unavailable                 -> fail OPEN, so a turn never hard-locks.
+
+Recursion guard: the judge runs a nested `claude`, whose own Stop hook would
+re-enter here; the SMART_JUDGE env var makes that nested call a no-op.
 """
 import json
+import os
+import subprocess
 import sys
 
-TICK = "✅"
+NOT_DONE = "[Task not completed]"
+JUDGE_MODEL = "claude-haiku-4-5-20251001"
 
 
 def last_assistant_text(path):
@@ -42,38 +50,63 @@ def last_assistant_text(path):
     return None
 
 
+def judge(final_message):
+    """Headless `claude` audit of a declared incompletion. Returns verdict text."""
+    prompt = (
+        "You are auditing one Claude Code turn that ended WITHOUT completing its "
+        "task. Rules that can cause a LAZY incompletion: (2) don't be lazy — "
+        "escalate to a stronger tool instead of retrying a weak one or giving up; "
+        "(5) if WebFetch fails/403s, switch to Chrome DevTools MCP; (6) be "
+        "proactive — don't idle waiting on an async result. Below is the turn's "
+        "final message, which states why it stopped.\n\n"
+        f"--- final message ---\n{final_message}\n--- end ---\n\n"
+        "Decide: is the incompletion a VIOLATION of those rules (it could have "
+        "escalated/continued but didn't), or OK (genuinely blocked, needs user "
+        "input, or out of scope)? Reply with EXACTLY one line beginning with "
+        "'VIOLATION:' or 'OK:' followed by a one-line reason."
+    )
+    try:
+        env = dict(os.environ, SMART_JUDGE="1")
+        r = subprocess.run(
+            ["claude", "-p", "--model", JUDGE_MODEL, prompt],
+            capture_output=True, text=True, encoding="utf-8", timeout=90, env=env,
+        )
+        return (r.stdout or "").strip()
+    except Exception:
+        return ""
+
+
 def main():
+    # Recursion guard: skip entirely inside the judge's own headless session.
+    if os.environ.get("SMART_JUDGE"):
+        return
+
     try:
         data = json.load(sys.stdin)
     except Exception:
         data = {}
 
-    # Prefer the message handed directly on stdin; fall back to the transcript.
     text = data.get("last_assistant_message")
     if text is None:
         text = last_assistant_text(data.get("transcript_path", ""))
 
-    # Could not read the final message -> fail open (never hard-lock).
-    if text is None:
-        print(json.dumps({"systemMessage": "⚠️ Stop hook couldn't read the last message; skipped ✅ check."}))
+    # No readable message, or no incompletion marker -> nothing to audit.
+    if not text or NOT_DONE not in text:
         return
 
-    # Complied: final reply carries the green tick.
-    if TICK in text:
-        return
-
-    # Missing tick, but already nagged once this turn -> let it pass with a warning.
+    # Declared incompletion, but already audited once this turn -> don't loop.
     if data.get("stop_hook_active"):
-        print(json.dumps({"systemMessage": "⚠️ Finished without the ✅ rule-confirmation tick."}))
+        print(json.dumps({"systemMessage": "ℹ️ Task left incomplete (not re-audited)."}))
         return
 
-    reason = (
-        "Your reply is missing the ✅ rule-confirmation tick. Before finishing, confirm "
-        "you followed every rule in SMART-CLAUDE.md (answer-first, don't-be-lazy, "
-        "don't-assume — checked live state not memory — be-succinct), then end your "
-        "reply with ✅. Re-send your reply ending with ✅."
-    )
-    print(json.dumps({"decision": "block", "reason": reason}))
+    verdict = judge(text)
+    if verdict.upper().startswith("VIOLATION"):
+        print(json.dumps({"decision": "block", "reason":
+            "Incompletion audit flagged a rule violation:\n" + verdict +
+            "\nDon't stop on a lazy give-up — escalate/continue, then finish."}))
+        return
+
+    print(json.dumps({"systemMessage": "ℹ️ " + (verdict or "Task marked incomplete.")[:200]}))
 
 
 if __name__ == "__main__":
