@@ -76,6 +76,17 @@ def judge(final_message):
         return ""
 
 
+def declared_incomplete(text):
+    """True only if the LAST non-empty line is an actual incompletion
+    declaration (starts with the marker) — not a mere mention of it mid-text.
+    This stops replies that merely quote/document the marker from triggering."""
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    if not lines:
+        return False
+    last = lines[-1].lstrip("`*_>- ").strip()  # ignore markdown emphasis/quoting
+    return last.startswith(NOT_DONE)
+
+
 def main():
     # Recursion guard: skip entirely inside the judge's own headless session.
     if os.environ.get("SMART_JUDGE"):
@@ -90,8 +101,8 @@ def main():
     if text is None:
         text = last_assistant_text(data.get("transcript_path", ""))
 
-    # No readable message, or no incompletion marker -> nothing to audit.
-    if not text or NOT_DONE not in text:
+    # Audit only a real trailing incompletion declaration.
+    if not declared_incomplete(text):
         return
 
     # Declared incompletion, but already audited once this turn -> don't loop.
