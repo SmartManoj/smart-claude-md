@@ -1,0 +1,34 @@
+{
+  "statusLine": {
+    "type": "command",
+    "command": "jq -r '.workspace.current_dir // .cwd' 2>/dev/null || pwd"
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo done"
+          }
+        ]
+      }
+    ]
+  },
+  "feedbackSurveyRate": 0,
+  "spinnerTipsEnabled": false,
+  "spinnerVerbs": {
+    "mode": "replace",
+    "verbs": [
+      "Thinking"
+    ]
+  },
+  "effortLevel": "max",
+  "awaySummaryEnabled": false,
+  "skipDangerousModePermissionPrompt": true,
+  "theme": "dark",
+  "showTurnDuration": false,
+  "disableArtifact": true,
+  "agentPushNotifEnabled": true,
+  "showThinkingSummaries": true
+}
